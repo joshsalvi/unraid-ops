@@ -7,8 +7,8 @@ L = R/"latest"; L.mkdir(parents=True, exist_ok=True); S.mkdir(parents=True, exis
 TiB = 2**40; GiB = 2**30
 now = dt.datetime.now()
 findings = [
- {"sev":"warn","area":"smart","msg":"parity2 ST18000NM000J ZR50MDBG: UDMA_CRC_Error_Count=97.","fix":"CRC errors = cabling/backplane; reseat or replace SATA cable.","new":False,"first_seen":"2026-10-23T09:12"},
- {"sev":"warn","area":"smart","msg":"disk7 ST18000NM003D ZR597FN8: UDMA_CRC_Error_Count=27.","fix":"CRC errors = cabling/backplane; reseat or replace SATA cable.","new":False,"first_seen":"2026-10-23T09:12"},
+ {"sev":"warn","area":"smart","msg":"parity2 ST18000NM000J DEMO0002: UDMA_CRC_Error_Count=97.","fix":"CRC errors = cabling/backplane; reseat or replace SATA cable.","new":False,"first_seen":"2026-10-23T09:12"},
+ {"sev":"warn","area":"smart","msg":"disk7 ST18000NM003D DEMO0012: UDMA_CRC_Error_Count=27.","fix":"CRC errors = cabling/backplane; reseat or replace SATA cable.","new":False,"first_seen":"2026-10-23T09:12"},
  {"sev":"warn","area":"updates","msg":"7 containers have newer images: plex, sonarr, radarr, homepage, sabnzbd, tautulli, overseerr.","fix":"Docker tab → Check for updates, or compose-update for stacks.","new":True,"first_seen":now.isoformat(timespec="minutes")},
  {"sev":"warn","area":"container-logs","msg":"deluge: 412 error lines in 24h.","fix":"Top: Password does not match","new":False,"first_seen":"2026-11-02T06:05"},
  {"sev":"warn","area":"space","msg":"Pool 'cache_primary' projected full in 11.4 days at current growth.","fix":"","new":True,"first_seen":now.isoformat(timespec="minutes")},
@@ -20,10 +20,10 @@ cnt = {}
 for f in findings: cnt[f["sev"]] = cnt.get(f["sev"],0)+1
 summary = {"generated": now.isoformat(timespec="seconds"), "level":"warn", "ran":["health","mover","updates","logs"], "duration_s": 48.3, "counts": cnt, "unraid_version":"7.3.4"}
 disks=[]
-arr=[("parity","sdm","ST18000NM000J_ZR53G867"),("parity2","sdj","ST18000NM000J_ZR50MDBG")]+[(f"disk{i}",d,m) for i,(d,m) in enumerate([("sdf","WDC_WD101EFBX_VCJ6DWPP"),("sdl","ST16000NM000D_ZVTDARG8"),("sdc","ST16000NM000J_ZR5DF1JL"),("sdg","ST10000NE0008_ZTN10HDQ"),("sdk","ST16000NM000D_ZVTDARS5"),("sdh","ST10000VN0008_ZS516FV8"),("sdn","ST18000NM003D_ZVTEP9XA"),("sde","WDC_WD101EFBX_VCJBDEKP"),("sdd","ST16000NM000J_ZR5D639M")],1)]
+arr=[("parity","sdm","ST18000NM000J_DEMO0001"),("parity2","sdj","ST18000NM000J_DEMO0002")]+[(f"disk{i}",d,m) for i,(d,m) in enumerate([("sdf","WDC_WD101EFBX_DEMO0003"),("sdl","ST16000NM000D_DEMO0004"),("sdc","ST16000NM000J_DEMO0005"),("sdg","ST10000NE0008_DEMO0006"),("sdk","ST16000NM000D_DEMO0007"),("sdh","ST10000VN0008_DEMO0008"),("sdn","ST18000NM003D_DEMO0009"),("sde","WDC_WD101EFBX_DEMO0010"),("sdd","ST16000NM000J_DEMO0011")],1)]
 for n,d,i in arr: disks.append({"name":n,"device":d,"id":i,"status":"DISK_OK","temp":str(random.choice([31,33,35,36,38,41,"*"])) ,"errors":0,"color":"green-on","fs":"" if "parity" in n else "xfs","rotational":True})
 disks[4]["temp"]="47"
-for n,d,i in [("cache_primary","sdi","Samsung_SSD_870_EVO_2TB"),("cache_primary2","nvme0n1","WD_BLACK_SN850X_2000GB"),("cache_secondary","nvme1n1","WD_Red_SN700_2000GB")]:
+for n,d,i in [("cache_primary","sdi","Samsung_SSD_870_EVO_DEMO0101"),("cache_primary2","nvme0n1","WD_BLACK_SN850X_DEMO0102"),("cache_secondary","nvme1n1","WD_Red_SN700_DEMO0103")]:
     disks.append({"name":n,"device":d,"id":i,"status":"DISK_OK","temp":str(random.choice([38,44,52])),"errors":0,"color":"green-on","fs":"btrfs","rotational":False})
 smart=[]
 for x in disks:
