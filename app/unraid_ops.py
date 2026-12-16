@@ -971,8 +971,9 @@ def check_logs():
             rep["containers"].append({"name": name, "error_lines": len(errs), "top": norm.most_common(5),
                                       "since": int(since)})
             if len(errs) >= CONTAINER_ERR_WARN:
-                hrs = (time.time() - since) / 3600
-                add("warn", "container-logs", f"{name}: {len(errs)} error lines in {hrs:.0f}h.",
+                mins = (time.time() - since) / 60
+                span = f"{mins:.0f} min" if mins < 90 else f"{mins / 60:.0f} h"
+                add("warn", "container-logs", f"{name}: {len(errs)} error lines in {span}.",
                     f"Top: {norm.most_common(1)[0][0][:120]}" if norm else "")
         rc3, ps = sh(["docker", "ps", "-a", "--format", "{{json .}}"])
         for l in ps.splitlines():
