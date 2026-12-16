@@ -22,6 +22,7 @@
     <a data-tab="dupes"><i>⧈</i>Duplicates</a>
     <a data-tab="history"><i>◷</i>History</a>
     <a data-tab="report"><i>¶</i>Report</a>
+    <a data-tab="settings"><i>⚙</i>Settings</a>
   </nav>
   <div class="side-foot">
     <div id="last-run">—</div>
@@ -155,6 +156,23 @@
   <!-- REPORT -->
   <section id="tab-report" class="tab">
     <div class="card md" id="md"></div>
+  </section>
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="tab">
+    <div class="card">
+      <div class="card-head"><h3>Run now</h3><span id="run-status" class="muted"></span></div>
+      <div class="runbar">
+        <button class="btn" data-run="health">Health check</button>
+        <button class="btn" data-run="daily">Daily full check</button>
+        <button class="btn" data-run="all" title="Spins up the array">Weekly deep scan</button>
+      </div>
+    </div>
+    <div id="set-msg" class="banner hidden"></div>
+    <form id="set-form" autocomplete="off"></form>
+    <div class="savebar"><span id="set-dirty" class="muted"></span>
+      <button class="btn" type="button" id="set-revert">Discard</button>
+      <button class="btn primary" type="button" id="set-save">Save settings</button></div>
+    <div class="card"><h3>Active schedule <small>container crontab, applied within a minute of saving</small></h3><pre id="set-cron" class="cron"></pre></div>
   </section>
 </main>
 

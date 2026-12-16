@@ -4,3 +4,4 @@ docs
 unraid
 dockerhub
 test
+**/__pycache__

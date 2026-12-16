@@ -122,3 +122,24 @@ input[type=search]{flex:1;min-width:200px}
 .md table{border-collapse:collapse;font-size:12.5px;margin:8px 0;width:100%}
 .md th,.md td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
 .md th{background:var(--panel2)}
+
+/* settings */
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 14px;font:inherit;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--accent)} .btn:disabled{opacity:.5;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a0d00;font-weight:600}
+.runbar{display:flex;gap:10px;flex-wrap:wrap}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px 22px}
+.sf label{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:5px;color:#cfd5de}
+.sf .src{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px}
+.sf .src.saved{color:var(--accent);border-color:rgba(255,138,61,.5)}
+.sf .rst{background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px;padding:0 2px} .sf .rst:hover{color:var(--accent)}
+.sf input,.sf textarea,.sf select{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:7px 9px;font:inherit}
+.sf textarea{min-height:64px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;resize:vertical}
+.sf input:focus,.sf textarea:focus,.sf select:focus{outline:none;border-color:var(--accent)}
+.sf input.changed,.sf textarea.changed{border-color:var(--warn)}
+.sf .row2{display:flex;gap:8px} .sf .row2 select{flex:0 0 46%}
+.sf .h{font-size:12px;color:var(--muted);margin-top:4px} .sf .h.cronh{color:#93c5fd}
+.savebar{position:sticky;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:12px 0;background:linear-gradient(transparent,var(--bg) 35%)}
+.savebar #set-dirty{margin-right:auto}
+.cron{margin:0;font-size:12.5px;color:#cfd5de;white-space:pre-wrap;overflow:auto}
+.banner.ok{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.4);color:#86efac}

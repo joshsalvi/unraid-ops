@@ -6,7 +6,7 @@
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/joshsalvi/unraid-ops/issues</Support>
+  <Support>https://forums.unraid.net/topic/201637-support-unraid-ops-read-only-health-monitor-dashboard/</Support>
   <Project>https://github.com/joshsalvi/unraid-ops</Project>
   <Overview>Read-only health monitor for Unraid with a web dashboard. Checks array and parity state, disk status and temperatures, SMART (reallocated/pending/CRC, NVMe wear), kernel hardware errors (MCE, PCIe AER, NVIDIA Xid, ATA resets), pool and disk space with 7-day growth and days-to-full, mover problems (stuck mover, files stranded on pools, same path on two devices), container image updates (works for Compose stacks too), plugin updates, syslog patterns (macvlan, OOM, I/O errors) and container log errors, plus true duplicate files (hardlinks excluded). Runs hourly/daily/weekly on its own schedule; writes Markdown/JSON reports and shows them on a dashboard with charts and trends. Never deletes or changes anything. Optional: Healthchecks.io and ntfy alerts; an hourly host collector adds SMART and kernel data (one command, see the banner in the dashboard).</Overview>
   <Category>Tools: System: Status:Stable</Category>
@@ -33,5 +33,6 @@
   <Config Name="Pool warn %" Target="POOL_WARN_PCT" Default="80" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">80</Config>
   <Config Name="Pool critical %" Target="POOL_CRIT_PCT" Default="90" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">90</Config>
   <Config Name="HDD temp warn °C" Target="HDD_TEMP_WARN" Default="50" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">50</Config>
+  <Config Name="Lock settings" Target="SETTINGS_READONLY" Default="false" Mode="" Description="true = the dashboard's Settings tab and Run buttons are read-only. Leave false unless the dashboard is reachable by people who shouldn't change it." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
   <Config Name="Dashboard title" Target="UI_TITLE" Default="unraid-ops" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">unraid-ops</Config>
 </Container>

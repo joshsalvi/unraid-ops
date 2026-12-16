@@ -8,7 +8,7 @@ const COL = { crit: "#ef4444", warn: "#f59e0b", info: "#3b82f6", ok: "#22c55e", 
 const PALETTE = ["#ff8a3d", "#3b82f6", "#22c55e", "#a855f7", "#14b8a6", "#f43f5e", "#eab308", "#06b6d4", "#84cc16", "#ec4899"];
 const TH = { hddW: 50, hddC: 55, ssdW: 65, ssdC: 75, poolW: 80, poolC: 90, arrW: 95 };
 const TITLES = { overview: "Overview", findings: "Findings", storage: "Storage", disks: "Disks & SMART", mover: "Mover",
-  containers: "Containers", logs: "Logs", plugins: "Plugins", dupes: "Duplicates", history: "History", report: "Report" };
+  containers: "Containers", logs: "Logs", plugins: "Plugins", dupes: "Duplicates", history: "History", report: "Report", settings: "Settings" };
 
 const human = b => {
   b = Number(b); if (!isFinite(b) || b === 0) return b === 0 ? "0 B" : "—";
@@ -44,8 +44,9 @@ const api = async p => { const r = await fetch(p, { cache: "no-store" }); if (!r
 
 async function load() {
   try {
-    const [ov, hist] = await Promise.all([api("/api/overview"), api("/api/history?limit=200")]);
+    const [ov, hist, st] = await Promise.all([api("/api/overview"), api("/api/history?limit=200"), api("/api/settings").catch(() => null)]);
     S.ov = ov; S.hist = hist;
+    if (st) { S.set = st; applyThresholds(); }
     const areas = Object.keys(ov.areas).filter(a => ov.areas[a]);
     const vals = await Promise.all(areas.map(a => api("/api/area/" + a).catch(() => null)));
     areas.forEach((a, i) => (S.area[a] = vals[i]));
@@ -85,7 +86,7 @@ function go(tab) {
 }
 function render() {
   if (!S.ov) return;
-  ({ overview, findings, storage, disks, mover, containers, logs, plugins, dupes, history, report }[S.tab] || overview)();
+  ({ overview, findings, storage, disks, mover, containers, logs, plugins, dupes, history, report, settings }[S.tab] || overview)();
 }
 
 /* ---------- OVERVIEW ---------- */
@@ -319,6 +320,118 @@ async function report() {
     $("#md").innerHTML = marked.parse(t);
   } catch (e) { $("#md").textContent = "Report unavailable."; }
 }
+
+/* ---------- SETTINGS ---------- */
+function applyThresholds() {
+  const v = Object.fromEntries(S.set.settings.map(r => [r.key, r.value]));
+  Object.assign(TH, { hddW: v.hdd_temp_warn, hddC: v.hdd_temp_crit, ssdW: v.ssd_temp_warn, ssdC: v.ssd_temp_crit,
+    poolW: v.pool_warn, poolC: v.pool_crit, arrW: v.array_warn });
+}
+const PRESETS = {
+  sched_health: [["", "Off"], ["*/15 * * * *", "Every 15 min"], ["*/30 * * * *", "Every 30 min"], ["23 * * * *", "Hourly"],
+    ["23 */2 * * *", "Every 2 h"], ["23 */6 * * *", "Every 6 h"]],
+  sched_daily: [["", "Off"], ["5 6 * * *", "Daily 06:05"], ["5 2 * * *", "Daily 02:05"], ["5 6,18 * * *", "Twice daily"], ["5 6 * * 1", "Weekly (Mon)"]],
+  sched_weekly: [["", "Off"], ["15 3 * * 0", "Sunday 03:15"], ["15 3 * * 6", "Saturday 03:15"], ["15 3 1 * *", "Monthly (1st)"], ["15 3 * * 0,3", "Twice weekly"]],
+};
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function cronHuman(c) {
+  if (!c) return "Off";
+  const f = c.trim().split(/\s+/); if (f.length !== 5) return "Invalid: needs 5 fields";
+  const [mi, h, dom, mon, dow] = f, pad = x => String(x).padStart(2, "0");
+  let when;
+  if (/^\*\/\d+$/.test(mi) && h === "*") when = `every ${mi.slice(2)} min`;
+  else if (/^\d+$/.test(mi) && h === "*") when = `hourly at :${pad(mi)}`;
+  else if (/^\d+$/.test(mi) && /^\*\/\d+$/.test(h)) when = `every ${h.slice(2)} h at :${pad(mi)}`;
+  else if (/^\d+$/.test(mi) && /^[\d,]+$/.test(h)) when = "at " + h.split(",").map(x => `${pad(x)}:${pad(mi)}`).join(", ");
+  else return `cron: ${c}`;
+  if (dow !== "*") when += " on " + dow.split(",").map(d => DOW[+d % 7] || d).join(", ");
+  if (dom !== "*") when += ` on day ${dom}`;
+  if (mon !== "*") when += ` in month ${mon}`;
+  return when.charAt(0).toUpperCase() + when.slice(1) + " (container time)";
+}
+function settings() {
+  if (!S.set) { $("#set-form").innerHTML = `<div class="card muted">Settings unavailable.</div>`; return; }
+  if (S.setDirty) return;   // don't clobber edits on auto-refresh
+  const ro = S.set.readonly, groups = {};
+  S.set.settings.forEach(r => (groups[r.group] = groups[r.group] || []).push(r));
+  $("#set-form").innerHTML = Object.entries(groups).map(([g, rows]) => `<div class="card"><h3>${esc(g)}</h3><div class="sgrid">${rows.map(r => {
+    const id = "s-" + r.key, val = r.value ?? "";
+    let ctl;
+    if (r.type === "cron") {
+      const opts = PRESETS[r.key] || [], hit = opts.some(o => o[0] === val);
+      ctl = `<div class="row2"><select data-preset="${r.key}" ${ro ? "disabled" : ""}>${opts.map(o => `<option value="${esc(o[0])}" ${o[0] === val ? "selected" : ""}>${esc(o[1])}</option>`).join("")}<option value="__c" ${hit ? "" : "selected"}>Custom…</option></select>
+        <input id="${id}" data-key="${r.key}" value="${esc(val)}" placeholder="off" ${ro ? "disabled" : ""}></div><div class="h cronh" id="${id}-h">${esc(cronHuman(val))}</div>`;
+    } else if (r.type === "lines") {
+      ctl = `<textarea id="${id}" data-key="${r.key}" spellcheck="false" ${ro ? "disabled" : ""}>${esc(val)}</textarea>`;
+    } else {
+      ctl = `<input id="${id}" data-key="${r.key}" ${r.type === "int" ? `type="number" min="${r.min}" max="${r.max}"` : ""} value="${esc(val)}" ${ro ? "disabled" : ""}>`;
+    }
+    const help = r.help ? `<div class="h">${esc(r.help)}</div>` : "";
+    const def = r.type === "cron" ? cronHuman(r.default) : (r.default === "" ? "empty" : r.default);
+    return `<div class="sf"><label for="${id}"><span>${esc(r.label)}<span class="src ${r.source}" title="${r.source === "env" ? "from container variable " + esc(r.env) : r.source === "saved" ? "saved here; overrides " + esc(r.env) : "default"}">${esc(r.source)}</span></span>
+      ${r.source === "saved" && !ro ? `<button type="button" class="rst" data-reset="${r.key}" title="Back to ${esc(r.env)} / default (${esc(def)})">↺ reset</button>` : ""}</label>${ctl}${help}</div>`;
+  }).join("")}</div></div>`).join("");
+  $("#set-cron").textContent = S.set.crontab;
+  $$("#tab-settings .runbar .btn, #set-save, #set-revert").forEach(b => (b.disabled = ro));
+  if (ro) setMsg("Settings are read-only: SETTINGS_READONLY=true is set on the container.", "");
+  dirty();
+}
+function setMsg(t, cls = "") { const m = $("#set-msg"); m.className = "banner " + cls + (t ? "" : " hidden"); m.textContent = t; }
+function changes() {
+  const cur = Object.fromEntries(S.set.settings.map(r => [r.key, r]));
+  const ch = {};
+  $$("#set-form [data-key]").forEach(el => {
+    const r = cur[el.dataset.key]; let v = el.value;
+    if (r.type === "lines") v = v.split("\n").map(x => x.trim()).filter(Boolean).join("\n");
+    if (r.type === "cron") v = v.trim().split(/\s+/).filter(Boolean).join(" ");
+    const changed = String(v) !== String(r.value ?? "");
+    el.classList.toggle("changed", changed);
+    if (changed) ch[r.key] = v;
+  });
+  return ch;
+}
+function dirty() {
+  const n = Object.keys(changes()).length; S.setDirty = n > 0;
+  $("#set-dirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : "";
+}
+async function postJSON(p, body) {
+  const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+async function saveSettings(ch) {
+  try {
+    const j = await postJSON("/api/settings", { changes: ch });
+    S.set = { ...S.set, settings: j.settings, crontab: j.crontab }; S.setDirty = false; applyThresholds();
+    settings(); setMsg("Saved. New thresholds apply from the next run; schedule changes within a minute.", "ok");
+  } catch (e) { setMsg("Not saved: " + e.message, ""); }
+}
+$("#set-form").addEventListener("input", e => {
+  if (e.target.dataset.preset) {
+    const inp = $("#s-" + e.target.dataset.preset);
+    if (e.target.value !== "__c") inp.value = e.target.value; else inp.focus();
+  }
+  const k = e.target.dataset.key || e.target.dataset.preset;
+  if (k && k.startsWith("sched_")) $("#s-" + k + "-h").textContent = cronHuman($("#s-" + k).value);
+  dirty();
+});
+$("#set-form").addEventListener("click", e => { const b = e.target.closest("[data-reset]"); if (b) saveSettings({ [b.dataset.reset]: null }); });
+$("#set-save").onclick = () => { const ch = changes(); if (Object.keys(ch).length) saveSettings(ch); };
+$("#set-revert").onclick = () => { S.setDirty = false; setMsg(""); settings(); };
+async function runStatus() {
+  try {
+    const r = await api("/api/run");
+    $("#run-status").textContent = r.running ? `Running ${r.cmd}… started ${fmtTs(r.started * 1000)}`
+      : r.cmd ? `Last on-demand run: ${r.cmd}, ${r.rc === 0 ? "finished" : "exit " + r.rc} ${fmtTs(r.ended * 1000)}` : "";
+    $$("[data-run]").forEach(b => (b.disabled = r.running || (S.set && S.set.readonly)));
+    if (r.running) setTimeout(runStatus, 3000); else if (S.wasRunning) load();
+    S.wasRunning = r.running;
+  } catch (e) { }
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-run]"); if (!b) return;
+  try { await postJSON("/api/run", { cmd: b.dataset.run }); runStatus(); } catch (err) { setMsg("Couldn't start: " + err.message); }
+});
+runStatus();
 
 /* ---------- boot ---------- */
 document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });

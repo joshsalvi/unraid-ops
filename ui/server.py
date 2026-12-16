@@ -6,7 +6,8 @@ Reads:
   REPORTS_DIR (/reports)  latest/*.json, latest/report.md, history/<ts>/summary.json|findings.json,
                           updates/*.log
   STATE_DIR   (/state)    unraid_ops.sqlite (usage table → storage trends), opened read-only
-Writes nothing. Stdlib only.
+Writes only /state/settings.json and the container's crontab (Settings tab), and starts on-demand runs.
+POSTs need a same-origin request; SETTINGS_READONLY=true turns them off. Stdlib only.
 """
 from __future__ import annotations
 
@@ -16,6 +17,10 @@ import mimetypes
 import os
 import re
 import sqlite3
+import subprocess
+import sys
+import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,6 +33,13 @@ STATIC = Path(__file__).parent / "static"
 PORT = int(E("UI_PORT") or E("PORT", "8484"))
 TITLE = E("UI_TITLE", "unraid-ops")
 AREAS = ("disks", "smart", "space", "mover", "containers", "plugins", "logs", "dupes")
+APP = Path(E("APP_DIR", "/app"))
+sys.path.insert(0, str(APP)) if (APP / "settings.py").exists() else sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
+import settings as cfg  # noqa: E402
+READONLY = E("SETTINGS_READONLY", "false").lower() == "true"
+RUN_CMDS = {"health", "daily", "logs", "updates", "mover", "all"}
+RUN = {"proc": None, "cmd": None, "started": None, "rc": None, "ended": None}
+RUN_LOCK = threading.Lock()
 SEV_RANK = {"crit": 3, "warn": 2, "info": 1, "ok": 0}
 
 
@@ -117,6 +129,32 @@ def overview():
             "has_state": (STATE / "unraid_ops.sqlite").exists()}
 
 
+def run_status():
+    with RUN_LOCK:
+        p = RUN["proc"]
+        if p is not None and p.poll() is not None:
+            RUN.update(proc=None, rc=p.returncode, ended=time.time())
+        return {"running": RUN["proc"] is not None, "cmd": RUN["cmd"], "started": RUN["started"],
+                "rc": RUN["rc"], "ended": RUN["ended"]}
+
+
+def start_run(cmd: str):
+    if run_status()["running"]:
+        return False
+    script = APP / "unraid_ops.py"
+    if not script.exists():
+        script = Path(__file__).parent.parent / "app" / "unraid_ops.py"
+    env = dict(os.environ, MOVER_DEEP="1") if cmd == "all" else None
+    log = open(REPORTS / "cron.log", "ab") if REPORTS.is_dir() else subprocess.DEVNULL
+    argv = [sys.executable, str(script), cmd]
+    if cmd == "all":
+        argv = ["nice", "-n", "19", "ionice", "-c3", *argv]
+    with RUN_LOCK:
+        RUN.update(proc=subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, env=env),
+                   cmd=cmd, started=time.time(), rc=None, ended=None)
+    return True
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "unraid-ops-ui"
 
@@ -163,6 +201,10 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 body = b"No report yet."
             return self.send(200, body, "text/markdown; charset=utf-8")
+        if p == "/api/settings":
+            return self.json({"readonly": READONLY, "settings": cfg.describe(), "crontab": cfg.crontab_text()})
+        if p == "/api/run":
+            return self.json(run_status())
         m = re.fullmatch(r"/api/area/([a-z]+)", p)
         if m:
             if m[1] not in AREAS:
@@ -176,6 +218,39 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         cache = "public, max-age=86400" if "/vendor/" in str(f) else "no-cache"
         return self.send(200, f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text/") or ctype.endswith("javascript") else ""), cache)
+
+    def same_origin(self) -> bool:
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        return bool(host) and urlparse(origin).netloc == host
+
+    def do_POST(self):
+        p = urlparse(self.path).path
+        if READONLY:
+            return self.json({"error": "Settings are read-only (SETTINGS_READONLY=true)."}, 403)
+        if not self.same_origin() or "application/json" not in self.headers.get("Content-Type", ""):
+            return self.json({"error": "cross-origin or non-JSON request refused"}, 403)
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(min(n, 65536)) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            return self.json({"error": "bad JSON"}, 400)
+        if p == "/api/settings":
+            if not isinstance(body, dict) or not isinstance(body.get("changes"), dict):
+                return self.json({"error": "expected {changes: {...}}"}, 400)
+            try:
+                cfg.save(body["changes"])
+            except ValueError as e:
+                return self.json({"error": str(e)}, 400)
+            return self.json({"ok": True, "settings": cfg.describe(), "crontab": cfg.crontab_text()})
+        if p == "/api/run":
+            cmd = body.get("cmd") if isinstance(body, dict) else None
+            if cmd not in RUN_CMDS:
+                return self.json({"error": "unknown run"}, 400)
+            if not start_run(cmd):
+                return self.json({"error": "a run is already in progress"}, 409)
+            return self.json(run_status())
+        return self.json({"error": "not found"}, 404)
 
 
 if __name__ == "__main__":

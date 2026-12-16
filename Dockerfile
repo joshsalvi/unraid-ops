@@ -3,7 +3,7 @@ RUN npm i --prefix /a --no-audit --no-fund chart.js@4 marked@15 >/dev/null
 
 FROM python:3.13-alpine
 RUN apk add --no-cache docker-cli tzdata util-linux
-COPY app/unraid_ops.py /app/unraid_ops.py
+COPY app/unraid_ops.py app/settings.py /app/
 COPY ui/ /app/ui/
 COPY host/ /app/host/
 COPY --from=assets /a/node_modules/chart.js/dist/chart.umd.min.js /app/ui/static/vendor/chart.umd.min.js

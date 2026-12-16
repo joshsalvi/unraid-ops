@@ -35,25 +35,26 @@ STATE = Path(E("STATE_DIR", "/state"))
 H = Path(E("HOST_ROOT", "/host"))
 HOSTDATA = OUT / "host"                       # written by host/unraid-ops-host.sh
 
-T = {  # thresholds
-    "hdd_temp_warn": int(E("HDD_TEMP_WARN", "50")), "hdd_temp_crit": int(E("HDD_TEMP_CRIT", "55")),
-    "ssd_temp_warn": int(E("SSD_TEMP_WARN", "65")), "ssd_temp_crit": int(E("SSD_TEMP_CRIT", "75")),
-    "pool_warn": int(E("POOL_WARN_PCT", "80")), "pool_crit": int(E("POOL_CRIT_PCT", "90")),
-    "array_warn": int(E("ARRAY_DISK_WARN_PCT", "95")),
-    "log_warn": int(E("LOGFS_WARN_PCT", "70")), "docker_img_warn": int(E("DOCKER_IMG_WARN_PCT", "80")),
-    "parity_days": int(E("PARITY_MAX_AGE_DAYS", "45")),
-    "mover_stale_days": int(E("MOVER_STALE_DAYS", "3")),
-}
-DUPE_SHARES = [s.strip() for s in E("DUPE_SHARES", "media").split(",") if s.strip()]
-RETENTION_DAYS = int(E("DUPE_RETENTION_DAYS", "30"))
-DUPE_MIN_SIZE = int(E("DUPE_MIN_SIZE_MB", "1")) * 1024 * 1024
+sys.path.insert(0, str(Path(__file__).parent))
+import settings as _settings  # noqa: E402
+S = _settings.load()             # Settings tab > env > default
+T = {k: S[k] for k in ("hdd_temp_warn", "hdd_temp_crit", "ssd_temp_warn", "ssd_temp_crit", "pool_warn",
+                       "pool_crit", "array_warn", "log_warn", "docker_img_warn", "parity_days", "mover_stale_days")}
+DUPE_SHARES = [x for x in S["dupe_shares"].split(",") if x]
+RETENTION_DAYS = S["dupe_retention_days"]
+DUPE_MIN_SIZE = S["dupe_min_size_mb"] * 1024 * 1024
 DUPE_EXCLUDE = [p.strip() for p in E("DUPE_EXCLUDE",
     "*/.Recycle.Bin/*,*/@eaDir/*,*/.trash*/*,*/lost+found/*,*.partial,*.!qB,*.part").split(",") if p.strip()]
-DUPE_KEEP_PREFER = E("DUPE_KEEP_PREFER", "")   # regex; matching path is kept
+DUPE_KEEP_PREFER = S["dupe_keep_prefer"]   # regex; matching path is kept
 DUPE_AGE_BASIS = E("DUPE_AGE_BASIS", "both")  # both | mtime | ctime — "both" also defers fresh copies of old files
 MOVER_DEEP = E("MOVER_DEEP", "0") == "1"        # scans array disks (spins them up)
-LOG_HOURS = int(E("LOG_HOURS", "24"))
-HISTORY_KEEP = int(E("HISTORY_KEEP", "60"))
+LOG_HOURS = S["log_hours"]
+HISTORY_KEEP = S["history_keep"]
+SMART_COUNTER_DAYS = S["smart_counter_days"]
+BOOT_GRACE = S["boot_grace_min"] * 60
+CONTAINER_ERR_WARN = S["container_err_warn"]
+CONTAINER_IGNORE = [x for x in S["container_ignore"].split(",") if x]
+LOG_IGNORE = [re.compile(x, re.I) for x in S["log_ignore"].splitlines() if x]
 HC_PING_URL = E("HC_PING_URL", "").rstrip("/")
 NTFY_URL = E("NTFY_URL", "")
 NONPOOL = re.compile(r"^(disk\d+|user0?|disks|remotes|addons|rootshare|cache_mover_tmp)$")
@@ -114,6 +115,7 @@ def db() -> sqlite3.Connection:
       CREATE TABLE IF NOT EXISTS hashes(dev INTEGER, ino INTEGER, size INTEGER, mtime INTEGER,
             part TEXT, full TEXT, PRIMARY KEY(dev, ino));
       CREATE TABLE IF NOT EXISTS seen(fp TEXT PRIMARY KEY, first INTEGER, last INTEGER);
+      CREATE TABLE IF NOT EXISTS smart_hist(serial TEXT, attr INTEGER, val INTEGER, ts INTEGER);
     """)
     return c
 
@@ -224,6 +226,43 @@ SMART_ATTR = {5: "Reallocated_Sector_Ct", 187: "Reported_Uncorrect", 188: "Comma
               197: "Current_Pending_Sector", 198: "Offline_Uncorrectable", 199: "UDMA_CRC_Error_Count"}
 
 
+COUNTER_ATTRS = {188: "Command timeouts usually come from cabling, power or controller resets, not the platters.",
+                 199: "CRC errors are cabling/backplane faults; reseat or replace that SATA cable."}
+
+
+def smart_counter(dev, model, serial, attr, raw):
+    """Lifetime counters (CRC, command timeout) only matter when they grow.
+    History lives in smart_hist; a value first seen earlier (seen table) keeps its original date."""
+    name = SMART_ATTR[attr]
+    now = int(time.time())
+    with db() as c:
+        row = c.execute("SELECT val, ts FROM smart_hist WHERE serial=? AND attr=? ORDER BY ts DESC LIMIT 1",
+                        (serial, attr)).fetchone()
+        if row is None or raw > row[0]:
+            first = c.execute("SELECT first FROM seen WHERE fp=?", (f"smart:{serial}:{attr}:{raw}",)).fetchone()
+            ts = first[0] if (row is None and first) else now
+            c.execute("INSERT INTO smart_hist VALUES (?,?,?,?)", (serial, attr, raw, ts))
+            prev = row[0] if row else None
+            row = (raw, ts)
+        else:
+            prev = None
+        base = c.execute("SELECT MIN(val) FROM smart_hist WHERE serial=? AND attr=?", (serial, attr)).fetchone()[0]
+    c.close()
+    if raw <= 0:
+        return
+    since = dt.datetime.fromtimestamp(row[1]).strftime("%b %d")
+    recent = SMART_COUNTER_DAYS == 0 or now - row[1] < SMART_COUNTER_DAYS * 86400
+    grew = f" (was {prev})" if prev is not None else ""
+    if recent:
+        add("warn", "smart", f"{dev} {model} {serial}: {name}={raw}, rose {since}{grew}.",
+            COUNTER_ATTRS[attr] + " Rising again after a fix means the fix didn't hold.",
+            fp=f"smart:{serial}:{attr}:{raw}")
+    else:
+        add("info", "smart", f"{dev} {model} {serial}: {name}={raw}, unchanged since {since}.",
+            f"Historical count{' (first recorded ' + str(base) + ')' if base != raw else ''}; "
+            "warns again only if it rises.", fp=f"smart-stable:{serial}:{attr}")
+
+
 def check_smart():
     sdir = HOSTDATA / "smart"
     if not sdir.is_dir():
@@ -251,11 +290,12 @@ def check_smart():
                 if a["id"] in (188, 199) and raw > 0xFFFF:   # Seagate packs 3x16-bit counters; low word = count
                     raw &= 0xFFFF
                 rec[SMART_ATTR[a["id"]]] = raw
-                if raw > 0:
-                    sev = "warn" if a["id"] in (199, 188) else "crit" if a["id"] in (197, 198) else "warn"
-                    fix = ("CRC errors = cabling/backplane; reseat or replace SATA cable."
-                           if a["id"] == 199 else "Track growth; replace if rising. Run extended SMART test.")
-                    add(sev, "smart", f"{dev} {model} {serial}: {SMART_ATTR[a['id']]}={raw}.", fix,
+                if a["id"] in COUNTER_ATTRS:
+                    smart_counter(dev, model, serial, a["id"], raw)
+                elif raw > 0:
+                    sev = "crit" if a["id"] in (197, 198) else "warn"
+                    add(sev, "smart", f"{dev} {model} {serial}: {SMART_ATTR[a['id']]}={raw}.",
+                        "Track growth; replace if rising. Run an extended SMART test.",
                         fp=f"smart:{serial}:{a['id']}:{raw}")
         nv = j.get("nvme_smart_health_information_log")
         if nv:
@@ -844,12 +884,52 @@ CONT_ERR = re.compile(r"\b(error|fatal|exception|traceback|panic|critical)\b", r
 CONT_NOISE = re.compile(r"(errors?[=:]\s*0\b|no errors?|error_count=0|\[warn\]|level=info)", re.I)
 
 
+GRACE_EXEMPT = {"io_error", "fs_corrupt", "oom", "thermal"}   # never ignored, even right after boot
+
+
+def boot_time() -> float:
+    try:
+        return time.time() - float(Path("/proc/uptime").read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def syslog_ts(line: str, now: dt.datetime) -> float | None:
+    m = re.match(r"([A-Z][a-z]{2})\s+(\d{1,2}) (\d\d:\d\d:\d\d)", line)
+    if not m:
+        return None
+    try:
+        t = dt.datetime.strptime(f"{now.year} {m[1]} {m[2]} {m[3]}", "%Y %b %d %H:%M:%S")
+    except ValueError:
+        return None
+    if t > now + dt.timedelta(days=1):   # December lines read in January
+        t = t.replace(year=now.year - 1)
+    return t.timestamp()
+
+
+def ignored(line: str) -> bool:
+    return any(rx.search(line) for rx in LOG_IGNORE)
+
+
 def check_logs():
     rep = {"syslog": {}, "containers": []}
     sl = H / "log/syslog"
-    lines = tail(sl, 200000) if sl.exists() else []
+    lines = [l for l in (tail(sl, 200000) if sl.exists() else []) if not ignored(l)]
+    now = dt.datetime.now()
+    boot = boot_time()
+    grace_end = boot + BOOT_GRACE if boot else 0
+    boot_skipped = Counter()
     for k, (pat, sev) in SYSLOG_PATTERNS.items():
         hits = [l for l in lines if re.search(pat, l, re.I)]
+        if hits and BOOT_GRACE and k not in GRACE_EXEMPT:
+            keep = []
+            for l in hits:
+                ts = syslog_ts(l, now)
+                if ts is not None and boot - 60 <= ts <= grace_end:
+                    boot_skipped[k] += 1
+                else:
+                    keep.append(l)
+            hits = keep
         if hits:
             rep["syslog"][k] = {"count": len(hits), "first": hits[0][:200], "last": hits[-1][:200],
                                 "samples": list(dict.fromkeys(h[:240] for h in hits[-200:]))[-8:]}
@@ -860,16 +940,39 @@ def check_logs():
                    "fs_corrupt": "Stop array → maintenance mode → filesystem check on the named disk.",
                    "call_trace": "Read the 20 lines after the trace; usually driver/macvlan/GPU."}.get(k, "")
             add(sev, "syslog", f"{k}: {len(hits)} lines (last: {hits[-1][:120]})", fix)
-    # container logs
+    if boot_skipped:
+        rep["boot_skipped"] = dict(boot_skipped)
+        add("info", "syslog", "Boot-time lines not counted: " +
+            ", ".join(f"{k} {n}" for k, n in sorted(boot_skipped.items())) +
+            f" (first {BOOT_GRACE // 60} min after boot at {dt.datetime.fromtimestamp(boot):%b %d %H:%M}).",
+            "Change Boot grace in Settings.", fp="syslog:boot")
+    # container logs: count from max(window start, container start + grace)
     rc, out = sh(["docker", "ps", "--format", "{{.Names}}"])
     if rc == 0:
-        for name in out.split():
-            rc2, lg = sh(["docker", "logs", "--since", f"{LOG_HOURS}h", "--tail", "5000", name], timeout=60)
-            errs = [l for l in lg.splitlines() if CONT_ERR.search(l) and not CONT_NOISE.search(l)]
+        names = [n for n in out.split() if not any(fnmatch.fnmatch(n, g) for g in CONTAINER_IGNORE)]
+        started = {}
+        if names:
+            _, ins = sh(["docker", "inspect", "-f", "{{.Name}} {{.State.StartedAt}}", *names])
+            for l in ins.splitlines():
+                n, _, st = l.strip().lstrip("/").partition(" ")
+                try:
+                    started[n] = dt.datetime.fromisoformat(st[:19]).replace(tzinfo=dt.timezone.utc).timestamp()
+                except ValueError:
+                    pass
+        win = time.time() - LOG_HOURS * 3600
+        for name in names:
+            since = max(win, started.get(name, 0) + BOOT_GRACE)
+            if since >= time.time():
+                rep["containers"].append({"name": name, "error_lines": 0, "top": [], "since": int(since)})
+                continue
+            rc2, lg = sh(["docker", "logs", "--since", str(int(since)), "--tail", "5000", name], timeout=60)
+            errs = [l for l in lg.splitlines() if CONT_ERR.search(l) and not CONT_NOISE.search(l) and not ignored(l)]
             norm = Counter(re.sub(r"\d+", "#", re.sub(r"^\S+\s+\S+\s+", "", e))[:160] for e in errs)
-            rep["containers"].append({"name": name, "error_lines": len(errs), "top": norm.most_common(5)})
-            if len(errs) >= int(E("CONTAINER_ERR_WARN", "50")):
-                add("warn", "container-logs", f"{name}: {len(errs)} error lines in {LOG_HOURS}h.",
+            rep["containers"].append({"name": name, "error_lines": len(errs), "top": norm.most_common(5),
+                                      "since": int(since)})
+            if len(errs) >= CONTAINER_ERR_WARN:
+                hrs = (time.time() - since) / 3600
+                add("warn", "container-logs", f"{name}: {len(errs)} error lines in {hrs:.0f}h.",
                     f"Top: {norm.most_common(1)[0][0][:120]}" if norm else "")
         rc3, ps = sh(["docker", "ps", "-a", "--format", "{{json .}}"])
         for l in ps.splitlines():

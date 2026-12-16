@@ -17,7 +17,9 @@ Read-only health monitor for Unraid, with a dashboard. It checks the things that
 | Logs | Syslog patterns (macvlan, OOM, I/O, ATA bus, call traces…) and per-container error counts |
 | Duplicates | True duplicates by content; hardlinks and recent files excluded; review script ships with every delete commented out |
 
-Schedule (container cron): health hourly at :23, full daily at 06:05, duplicates + deep mover scan Sunday 03:15 at idle I/O priority.
+Default schedule (container cron): health hourly at :23, full daily at 06:05, duplicates + deep mover scan Sunday 03:15 at idle I/O priority. Change it in the Settings tab.
+
+CRC errors and command timeouts are lifetime counters, so they warn only when they rise (default: within 7 days); stable old counts show as info. Syslog lines and container errors from the first 10 minutes after a boot or container start aren't counted, except I/O, filesystem, OOM and thermal errors.
 
 ## Install
 
@@ -35,7 +37,9 @@ Dashboard: `http://<server>:8484`. Reports: `<reports>/latest/report.md` plus JS
 
 ## Settings
 
-`HC_PING_URL`, `NTFY_URL`, `DUPE_SHARES` (default `media`), `DUPE_RETENTION_DAYS` (30), `POOL_WARN_PCT`/`POOL_CRIT_PCT` (80/90), `HDD_TEMP_WARN`/`_CRIT` (50/55), `SSD_TEMP_WARN`/`_CRIT` (65/75), `PARITY_MAX_AGE_DAYS` (45), `LOG_HOURS`, `CONTAINER_ERR_WARN` (50), `DOCKERHUB_USER`/`DOCKERHUB_TOKEN`, `UI_ENABLED`, `UI_TITLE`.
+The dashboard's **Settings** tab sets the schedule, thresholds, SMART counter window, boot grace, container log filters, duplicate scan and history length, and has buttons to run a check now. Values save to `/state/settings.json` and override container variables; **↺ reset** returns a value to its variable or default. Set `SETTINGS_READONLY=true` to lock the tab.
+
+Container variables (all optional): `HC_PING_URL`, `NTFY_URL`, `DOCKERHUB_USER`/`DOCKERHUB_TOKEN` (env only), plus the same settings as variables, e.g. `SCHED_HEALTH`, `SCHED_DAILY`, `SCHED_WEEKLY`, `POOL_WARN_PCT`, `HDD_TEMP_WARN`, `SMART_COUNTER_DAYS`, `BOOT_GRACE_MIN`, `CONTAINER_ERR_WARN`, `CONTAINER_IGNORE`, `LOG_IGNORE`, `DUPE_SHARES`, `HISTORY_KEEP`. `UI_ENABLED`, `UI_TITLE`.
 
 ## Safety
 
