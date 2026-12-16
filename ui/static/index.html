@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unraid-ops</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><img src="favicon.svg" alt=""><span id="brand">unraid-ops</span></div>
+  <nav id="nav">
+    <a data-tab="overview" class="on"><i>◎</i>Overview</a>
+    <a data-tab="findings"><i>⚑</i>Findings <b id="nav-find"></b></a>
+    <a data-tab="storage"><i>▤</i>Storage</a>
+    <a data-tab="disks"><i>◉</i>Disks &amp; SMART</a>
+    <a data-tab="mover"><i>⇄</i>Mover</a>
+    <a data-tab="containers"><i>▣</i>Containers <b id="nav-upd"></b></a>
+    <a data-tab="logs"><i>≡</i>Logs</a>
+    <a data-tab="plugins"><i>⧉</i>Plugins</a>
+    <a data-tab="dupes"><i>⧈</i>Duplicates</a>
+    <a data-tab="history"><i>◷</i>History</a>
+    <a data-tab="report"><i>¶</i>Report</a>
+  </nav>
+  <div class="side-foot">
+    <div id="last-run">—</div>
+    <label class="auto"><input type="checkbox" id="auto" checked> auto-refresh</label>
+  </div>
+</aside>
+
+<main>
+  <header class="top">
+    <h1 id="title">Overview</h1>
+    <div class="top-right">
+      <span id="status-pill" class="pill">loading</span>
+      <button id="refresh" title="Reload data">↻</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- OVERVIEW -->
+  <section id="tab-overview" class="tab on">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid g-2-1">
+      <div class="card"><h3>Findings per run</h3><div class="chart h260"><canvas id="ch-trend"></canvas></div></div>
+      <div class="card"><h3>Open issues by area <small>warn + crit</small></h3><div class="chart h260"><canvas id="ch-areas"></canvas></div></div>
+    </div>
+    <div class="grid g-1-1">
+      <div class="card"><h3>Capacity</h3><div id="ov-space" class="bars"></div></div>
+      <div class="card"><h3>Top findings</h3><div id="ov-find" class="flist"></div></div>
+    </div>
+  </section>
+
+  <!-- FINDINGS -->
+  <section id="tab-findings" class="tab">
+    <div class="card">
+      <div class="filters">
+        <div class="chips" id="f-sev"></div>
+        <select id="f-area"><option value="">All areas</option></select>
+        <label class="chk"><input type="checkbox" id="f-new"> New only</label>
+        <input type="search" id="f-q" placeholder="Search findings and fixes…">
+      </div>
+      <table class="tbl" id="t-find"><thead><tr><th>Sev</th><th>Area</th><th>Finding</th><th>Fix</th><th>Seen</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- STORAGE -->
+  <section id="tab-storage" class="tab">
+    <div class="card">
+      <div class="card-head"><h3>Pool usage over time</h3>
+        <div class="seg" id="u-range"><button data-d="7">7 d</button><button data-d="30" class="on">30 d</button><button data-d="90">90 d</button><button data-d="365">1 y</button></div>
+      </div>
+      <div class="chart h300"><canvas id="ch-usage"></canvas></div>
+      <p class="muted" id="u-note"></p>
+    </div>
+    <div class="grid g-1-1">
+      <div class="card"><h3>Pools &amp; system</h3><div id="st-pools" class="bars"></div></div>
+      <div class="card"><h3>Array disks</h3><div class="chart h300"><canvas id="ch-array"></canvas></div></div>
+    </div>
+    <div class="card"><h3>Detail</h3>
+      <table class="tbl" id="t-space"><thead><tr><th>Mount</th><th>Kind</th><th class="r">Used</th><th class="r">Total</th><th class="r">%</th><th class="r">Growth / day</th><th class="r">Days to full</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- DISKS -->
+  <section id="tab-disks" class="tab">
+    <div class="grid g-2-1">
+      <div class="card"><h3>Temperatures <small id="temp-th"></small></h3><div class="chart h300"><canvas id="ch-temp"></canvas></div></div>
+      <div class="card"><h3>Power-on time</h3><div class="chart h300"><canvas id="ch-hours"></canvas></div></div>
+    </div>
+    <div class="card"><h3>Disks</h3>
+      <table class="tbl" id="t-disks"><thead><tr><th>Name</th><th>Device</th><th>ID</th><th>Status</th><th class="r">Temp</th><th class="r">Errors</th><th>FS</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card"><h3>SMART</h3>
+      <table class="tbl" id="t-smart"><thead><tr><th>Dev</th><th>Model</th><th>Serial</th><th class="r">Hours</th><th>Health</th><th class="r">Realloc</th><th class="r">Pending</th><th class="r">Uncorr</th><th class="r">CRC</th><th class="r">Timeout</th><th class="r">NVMe wear</th><th>Last self-test</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- MOVER -->
+  <section id="tab-mover" class="tab">
+    <div class="kpis" id="mv-kpis"></div>
+    <div class="card" id="mv-recs-card"><h3>Recommendations</h3><ul id="mv-recs" class="recs"></ul></div>
+    <div class="grid g-2-1">
+      <div class="card"><h3>Shares</h3>
+        <table class="tbl" id="t-shares"><thead><tr><th>Share</th><th>Cache use</th><th>Pool</th><th>Secondary</th><th>Min free</th><th class="r">Old pending</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="card"><h3>Pending on pools <small>older than threshold</small></h3><div class="chart h300"><canvas id="ch-pending"></canvas></div></div>
+    </div>
+  </section>
+
+  <!-- CONTAINERS -->
+  <section id="tab-containers" class="tab">
+    <div class="grid g-1-2">
+      <div class="card"><h3>Image status</h3><div class="chart h260"><canvas id="ch-upd"></canvas></div></div>
+      <div class="card"><h3>Log errors, last 24 h <small>top 15</small></h3><div class="chart h260"><canvas id="ch-logerr"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Containers</h3>
+        <div class="seg" id="c-filter"><button data-f="all" class="on">All</button><button data-f="update">Updates</button><button data-f="issue">Issues</button></div>
+      </div>
+      <table class="tbl" id="t-cont"><thead><tr><th>Name</th><th>Image</th><th>Status</th><th>Managed by</th><th>Health</th><th class="r">Restarts</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card"><h3>compose-update runs</h3><div id="upd-logs"></div></div>
+  </section>
+
+  <!-- LOGS -->
+  <section id="tab-logs" class="tab">
+    <div class="card"><h3>Syslog patterns</h3><div id="sys-cards" class="sys"></div></div>
+    <div class="card"><h3>Container log errors</h3><div id="clog"></div></div>
+  </section>
+
+  <!-- PLUGINS -->
+  <section id="tab-plugins" class="tab">
+    <div class="card">
+      <table class="tbl" id="t-plg"><thead><tr><th>Plugin</th><th>Installed</th><th>Available</th><th>Status</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- DUPES -->
+  <section id="tab-dupes" class="tab">
+    <div class="kpis" id="dp-kpis"></div>
+    <div class="card"><p class="muted">Duplicate groups are listed in <code>latest/dupes.csv</code>. <code>latest/dupes_review.sh</code> has every delete line commented out — review before running anything. Hardlinks and files newer than the retention window are excluded.</p></div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" class="tab">
+    <div class="card"><h3>Status timeline</h3><div id="h-strip" class="strip"></div></div>
+    <div class="card"><h3>Runs</h3>
+      <table class="tbl" id="t-hist"><thead><tr><th>Run</th><th>Status</th><th>Checks</th><th class="r">Crit</th><th class="r">Warn</th><th class="r">Info</th><th class="r">New</th><th class="r">Duration</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- REPORT -->
+  <section id="tab-report" class="tab">
+    <div class="card md" id="md"></div>
+  </section>
+</main>
+
+<script src="vendor/chart.umd.min.js"></script>
+<script src="vendor/marked.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

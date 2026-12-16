@@ -1,0 +1,26 @@
+# unraid-ops — Compose Manager → Add New Stack "unraid-ops" → paste this.
+# Read-only host mounts; writes only to /reports and /state.
+services:
+  unraid-ops:
+    image: joshsalvi/unraid-ops:latest
+    container_name: unraid-ops
+    restart: unless-stopped
+    environment:
+      TZ: America/New_York
+      UI_TITLE: unraid-ops
+      # optional: HC_PING_URL, NTFY_URL, DOCKERHUB_USER/DOCKERHUB_TOKEN (rate limits), thresholds — see README
+    ports:
+      - "8484:8484"
+    volumes:
+      - /mnt/user/appdata/unraid-ops/reports:/reports
+      - /mnt/user/appdata/unraid-ops/state:/state
+      - /var/local/emhttp:/host/emhttp:ro
+      - /boot/config:/host/boot/config:ro
+      - /var/log:/host/log:ro
+      - /var/run:/host/run:ro
+      - /mnt:/host/mnt:ro,rslave
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 1g
+    labels:
+      net.unraid.docker.webui: "http://[IP]:[PORT:8484]"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/joshsalvi/unraid-ops/main/unraid/icon.png"

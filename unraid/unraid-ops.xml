@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>unraid-ops</Name>
+  <Repository>joshsalvi/unraid-ops:latest</Repository>
+  <Registry>https://hub.docker.com/r/joshsalvi/unraid-ops</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/joshsalvi/unraid-ops/issues</Support>
+  <Project>https://github.com/joshsalvi/unraid-ops</Project>
+  <Overview>Read-only health monitor for Unraid with a web dashboard. Checks array and parity state, disk status and temperatures, SMART (reallocated/pending/CRC, NVMe wear), kernel hardware errors (MCE, PCIe AER, NVIDIA Xid, ATA resets), pool and disk space with 7-day growth and days-to-full, mover problems (stuck mover, files stranded on pools, same path on two devices), container image updates (works for Compose stacks too), plugin updates, syslog patterns (macvlan, OOM, I/O errors) and container log errors, plus true duplicate files (hardlinks excluded). Runs hourly/daily/weekly on its own schedule; writes Markdown/JSON reports and shows them on a dashboard with charts and trends. Never deletes or changes anything. Optional: Healthchecks.io and ntfy alerts; an hourly host collector adds SMART and kernel data (one command, see the banner in the dashboard).</Overview>
+  <Category>Tools: System: Status:Stable</Category>
+  <WebUI>http://[IP]:[PORT:8484]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/joshsalvi/unraid-templates/main/templates/unraid-ops.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/joshsalvi/unraid-ops/main/unraid/icon.png</Icon>
+  <ExtraParams>--memory=1g</ExtraParams>
+  <PostArgs/>
+  <Requires>For SMART and kernel hardware checks, install the host collector once after starting: in the Unraid terminal run  docker exec unraid-ops cat /app/host/install-host.sh | bash</Requires>
+  <Config Name="Dashboard port" Target="8484" Default="8484" Mode="tcp" Description="Web dashboard." Type="Port" Display="always" Required="true" Mask="false">8484</Config>
+  <Config Name="Reports" Target="/reports" Default="/mnt/user/appdata/unraid-ops/reports" Mode="rw" Description="Reports, history and host-collector data. Put it on a share if you want to read reports over SMB." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/unraid-ops/reports</Config>
+  <Config Name="State" Target="/state" Default="/mnt/user/appdata/unraid-ops/state" Mode="rw" Description="Small SQLite database: space history (trend charts), first-seen dates, duplicate hashes." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/unraid-ops/state</Config>
+  <Config Name="Unraid state" Target="/host/emhttp" Default="/var/local/emhttp" Mode="ro" Description="Array, disk and share state (read-only)." Type="Path" Display="advanced" Required="true" Mask="false">/var/local/emhttp</Config>
+  <Config Name="Flash config" Target="/host/boot/config" Default="/boot/config" Mode="ro" Description="Share, pool and plugin settings (read-only)." Type="Path" Display="advanced" Required="true" Mask="false">/boot/config</Config>
+  <Config Name="System logs" Target="/host/log" Default="/var/log" Mode="ro" Description="syslog and /var/log usage (read-only)." Type="Path" Display="advanced" Required="true" Mask="false">/var/log</Config>
+  <Config Name="Run dir" Target="/host/run" Default="/var/run" Mode="ro" Description="Mover status (read-only)." Type="Path" Display="advanced" Required="true" Mask="false">/var/run</Config>
+  <Config Name="Mounts" Target="/host/mnt" Default="/mnt" Mode="ro,slave" Description="Disks, pools and shares for space, mover and duplicate checks (read-only)." Type="Path" Display="advanced" Required="true" Mask="false">/mnt</Config>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Container status, image digests and logs." Type="Path" Display="advanced" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Duplicate scan shares" Target="DUPE_SHARES" Default="media" Mode="" Description="Comma-separated shares for the weekly duplicate scan." Type="Variable" Display="always" Required="false" Mask="false">media</Config>
+  <Config Name="Healthchecks.io URL" Target="HC_PING_URL" Default="" Mode="" Description="Optional. Pinged every run; /fail on critical findings." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="ntfy URL" Target="NTFY_URL" Default="" Mode="" Description="Optional, e.g. https://ntfy.sh/your-topic. Push on warn/crit." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Docker Hub user" Target="DOCKERHUB_USER" Default="" Mode="" Description="Optional. Avoids Docker Hub rate limits on update checks." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Docker Hub token" Target="DOCKERHUB_TOKEN" Default="" Mode="" Description="Optional. Read-only access token." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Pool warn %" Target="POOL_WARN_PCT" Default="80" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">80</Config>
+  <Config Name="Pool critical %" Target="POOL_CRIT_PCT" Default="90" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">90</Config>
+  <Config Name="HDD temp warn °C" Target="HDD_TEMP_WARN" Default="50" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">50</Config>
+  <Config Name="Dashboard title" Target="UI_TITLE" Default="unraid-ops" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">unraid-ops</Config>
+</Container>

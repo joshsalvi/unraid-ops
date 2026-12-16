@@ -1,0 +1,7 @@
+# min hour dom mon dow   (container TZ)
+# hourly: health + space + SMART relay (no disk spin-up)
+23 * * * *  python3 /app/unraid_ops.py health  >> /reports/cron.log 2>&1
+# daily 06:05: health + mover + updates + logs
+5 6 * * *   python3 /app/unraid_ops.py daily   >> /reports/cron.log 2>&1
+# Sunday 03:15: duplicates + deep mover scan (spins up the array; idle-priority I/O)
+15 3 * * 0  MOVER_DEEP=1 nice -n 19 ionice -c3 python3 /app/unraid_ops.py all >> /reports/cron.log 2>&1
