@@ -384,7 +384,7 @@ def check_space():
 HW_PATTERNS = {
     "mce": r"(Machine Check|mce:|Hardware Error)",
     "edac": r"EDAC.*(CE|UE|error)",
-    "pcie_aer": r"(AER:|PCIe Bus Error)",
+    "pcie_aer": r"(AER: (Corrected|Uncorrected|Multiple)|PCIe Bus Error|BadTLP|BadDLLP|RxErr|Receiver Error)",
     "nvidia_xid": r"NVRM: Xid",
 }
 
