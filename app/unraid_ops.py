@@ -195,22 +195,30 @@ def check_health():
     data["array_state"] = st
     if st and st != "STARTED":
         add("crit", "array", f"Array state is {st}.")
-    flagged = [(n, d.get("status", ""), d.get("id", "")) for n, d in disks.items()
-               if re.search(r"DSBL|INVALID|WRONG|MISSING|EMULATED", d.get("status", ""))]
-    for k in ("mdNumDisabled", "mdNumInvalid", "mdNumMissing"):
-        if to_int(var.get(k)) > 0:
-            what = {"mdNumDisabled": "disabled", "mdNumInvalid": "invalid", "mdNumMissing": "missing"}[k]
-            slots = ", ".join(f"{n} ({st}{', ' + i if i else ''})" for n, st, i in flagged) or "no slot named in disks.ini"
-            if any(st.startswith("DISK_NP") for _, st, _ in flagged):
-                fix = ("A slot with DISK_NP_DSBL has no disk but is still marked disabled: its data is being emulated "
-                       "from parity. Main shows it as 'not installed', not as a red error. If you removed that disk "
-                       "on purpose and moved its data off, Tools → New Config (keep assignments) and rebuild parity; "
-                       "otherwise reinstall the disk.")
-            else:
-                fix = ("Main tab → the named slot shows a red X / 'emulated'. Check its cabling and SMART, then rebuild "
-                       "onto it (stop array, unassign, start, stop, reassign, start). Don't run a correcting parity "
-                       "check while a disk is emulated.")
-            add("crit", "array", f"Unraid reports {var.get(k)} {what} disk(s): {slots}.", fix)
+    # Judge each slot, not var.ini's mdNumDisabled/mdNumInvalid: Unraid counts the empty Parity 2 slot of every
+    # single-parity array as disabled (DISK_NP_DSBL), so those totals read 1 on healthy hosts.
+    bad = []
+    for n, d in disks.items():
+        st = d.get("status", "")
+        if n == "parity2" and st.startswith("DISK_NP"):
+            continue                                   # unassigned second parity: normal
+        if re.search(r"DSBL|INVALID|WRONG|MISSING|EMULATED", st):
+            bad.append((n, st, d.get("id", "")))
+    for n, st, i in bad:
+        if st.startswith("DISK_NP"):
+            fix = ("The slot has no disk but is marked disabled, so Unraid emulates its data from parity. If you "
+                   "removed this disk on purpose and moved its data off: Tools → New Config (keep assignments) and "
+                   "rebuild parity. Otherwise reinstall the disk.")
+        elif "WRONG" in st:
+            fix = "A different disk is in this slot than Unraid expects. Check the assignment on Main before starting."
+        else:
+            fix = ("Main shows this slot with a red X / emulated. Check its cabling and SMART, then rebuild onto it "
+                   "(stop array, unassign, start, stop, reassign, start). Don't run a correcting parity check while "
+                   "a disk is emulated.")
+        add("crit", "array", f"{n} is {st}{' (' + i + ')' if i else ''}.", fix)
+    if not disks and any(to_int(var.get(k)) for k in ("mdNumDisabled", "mdNumInvalid", "mdNumMissing")):
+        add("info", "array", "Unraid reports disabled/invalid slots but disks.ini wasn't readable to name them.",
+            "On single-parity arrays this is usually just the empty Parity 2 slot.")
     # parity
     if to_int(var.get("mdResync")) > 0:
         pos, size = to_int(var.get("mdResyncPos")), to_int(var.get("mdResyncSize"), 1)
@@ -240,8 +248,8 @@ def check_health():
                "temp": temp, "errors": errs, "color": color, "fs": d.get("fsType", ""),
                "rotational": rot}
         rows.append(row)
-        if status not in ("DISK_OK", ""):
-            add("crit", "disk", f"{name} ({d.get('id','')}) status {status}.")
+        if status not in ("DISK_OK", "") and not re.search(r"DSBL|INVALID|WRONG|MISSING|EMULATED", status):
+            add("crit", "disk", f"{name} ({d.get('id','')}) status {status}.")   # array-state ones reported above
         if "red" in color:
             add("crit", "disk", f"{name} flagged red ({color}).")
         elif "yellow" in color and not status.startswith("DISK_OK"):
