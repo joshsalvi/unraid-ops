@@ -40,6 +40,9 @@ READONLY = E("SETTINGS_READONLY", "false").lower() == "true"
 RUN_CMDS = {"health", "daily", "logs", "updates", "mover", "all"}
 RUN = {"proc": None, "cmd": None, "started": None, "rc": None, "ended": None}
 RUN_LOCK = threading.Lock()
+sys.path.insert(0, str(Path(__file__).parent))
+import auth  # noqa: E402
+PUBLIC = {"/healthz", "/login", "/login.js", "/style.css", "/favicon.svg", "/api/auth"}
 SEV_RANK = {"crit": 3, "warn": 2, "info": 1, "ok": 0}
 
 
@@ -169,6 +172,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
+        if getattr(self, "_cookie", None):
+            self.send_header("Set-Cookie", self._cookie)
+            self._cookie = None
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
                          "script-src 'self'; connect-src 'self'; frame-ancestors 'self'")
@@ -179,12 +185,41 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, obj, code=200):
         self.send(code, json.dumps(obj, default=str).encode(), "application/json")
 
+    def json_cookie(self, obj, cookie_value: str):
+        self._cookie = cookie_value
+        self.json(obj)
+
     def do_HEAD(self):
         self.do_GET()
+
+    def client_ip(self) -> str:
+        return self.client_address[0]
+
+    def secure(self) -> bool:
+        return self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+
+    def authed(self) -> bool:
+        return auth.valid_session(self.headers.get("Cookie"))
+
+    def redirect(self, to: str):
+        self.send_response(302)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_GET(self):
         u = urlparse(self.path)
         p, q = u.path, parse_qs(u.query)
+        if p == "/api/auth":
+            return self.json({**auth.info(), "authenticated": self.authed()})
+        if p == "/login":
+            if auth.mode() == "off" or self.authed():
+                return self.redirect("/")
+            p = "/login.html"
+        elif p not in PUBLIC and not self.authed():
+            if p.startswith("/api/"):
+                return self.json({"error": "login required"}, 401)
+            return self.redirect("/login")
         if p == "/healthz":
             return self.json({"ok": True, "reports": (REPORTS / "latest").is_dir()})
         if p == "/api/overview":
@@ -226,6 +261,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = urlparse(self.path).path
+        if not self.same_origin() or "application/json" not in self.headers.get("Content-Type", ""):
+            return self.json({"error": "cross-origin or non-JSON request refused"}, 403)
+        if p in ("/api/login", "/api/setup", "/api/logout", "/api/password"):
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", "0")), 4096)) or b"{}")
+            except (ValueError, json.JSONDecodeError):
+                return self.json({"error": "bad JSON"}, 400)
+            ip, pw = self.client_ip(), str(body.get("password", ""))
+            if p == "/api/logout":
+                return self.json_cookie({"ok": True}, auth.cookie("", self.secure(), clear=True))
+            if p == "/api/password":
+                if not self.authed():
+                    return self.json({"error": "login required"}, 401)
+                ok, err = auth.change(ip, str(body.get("current", "")), str(body.get("new", "")))
+            elif p == "/api/setup":
+                ok, err = auth.setup(ip, str(body.get("code", "")), pw)
+            else:
+                ok, err = auth.login(ip, pw)
+            if not ok:
+                return self.json({"error": err}, 429 if err.startswith("Too many") else 400)
+            return self.json_cookie({"ok": True}, auth.cookie(auth.make_session(), self.secure()))
+        if not self.authed():
+            return self.json({"error": "login required"}, 401)
         if READONLY:
             return self.json({"error": "Settings are read-only (SETTINGS_READONLY=true)."}, 403)
         if not self.same_origin() or "application/json" not in self.headers.get("Content-Type", ""):
@@ -255,5 +313,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     mimetypes.add_type("text/javascript", ".js")
+    auth.announce()
     print(f"unraid-ops-ui on :{PORT} (reports={REPORTS}, state={STATE})", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

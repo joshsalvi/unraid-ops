@@ -172,6 +172,11 @@
     <div class="savebar"><span id="set-dirty" class="muted"></span>
       <button class="btn" type="button" id="set-revert">Discard</button>
       <button class="btn primary" type="button" id="set-save">Save settings</button></div>
+    <div class="card" id="pw-card"><h3>Dashboard password</h3><div class="pw-body">
+      <div class="sgrid"><div class="sf"><label for="pw-cur"><span>Current password</span></label><input id="pw-cur" type="password" autocomplete="current-password"></div>
+      <div class="sf"><label for="pw-new"><span>New password</span></label><input id="pw-new" type="password" autocomplete="new-password"></div>
+      <div class="sf"><label for="pw-new2"><span>Confirm new password</span></label><input id="pw-new2" type="password" autocomplete="new-password"></div></div>
+      <p><button class="btn" type="button" id="pw-save">Change password</button> <span id="pw-msg" class="muted"></span></p></div></div>
     <div class="card"><h3>Active schedule <small>container crontab, applied within a minute of saving</small></h3><pre id="set-cron" class="cron"></pre></div>
   </section>
 </main>

@@ -40,7 +40,7 @@ function chart(id, cfg) {
 
 /* ---------- state ---------- */
 const S = { tab: "overview", ov: null, hist: [], area: {}, usageDays: 30, fSev: new Set(["crit", "warn", "info"]), cFilter: "all" };
-const api = async p => { const r = await fetch(p, { cache: "no-store" }); if (!r.ok) throw new Error(p + " " + r.status); return r.json(); };
+const api = async p => { const r = await fetch(p, { cache: "no-store" }); if (r.status === 401) { location.replace("/login"); throw new Error("login required"); } if (!r.ok) throw new Error(p + " " + r.status); return r.json(); };
 
 async function load() {
   try {
@@ -396,6 +396,7 @@ function dirty() {
 }
 async function postJSON(p, body) {
   const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.replace("/login"); throw new Error("login required"); }
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j;
 }
 async function saveSettings(ch) {
@@ -432,6 +433,29 @@ document.addEventListener("click", async e => {
   try { await postJSON("/api/run", { cmd: b.dataset.run }); runStatus(); } catch (err) { setMsg("Couldn't start: " + err.message); }
 });
 runStatus();
+
+/* ---------- account ---------- */
+(async () => {
+  try {
+    const a = await (await fetch("/api/auth", { cache: "no-store" })).json();
+    if (a.mode !== "off") {
+      const b = document.createElement("button"); b.className = "logout"; b.textContent = "Sign out";
+      b.onclick = async () => { await postJSON("/api/logout", {}).catch(() => {}); location.replace("/login"); };
+      $(".side-foot").appendChild(b);
+    }
+    const card = $("#pw-card");
+    if (!card) return;
+    if (a.mode === "off") { card.querySelector(".pw-body").innerHTML = `<p class="muted">Login is off (AUTH=off). Only use that behind another login.</p>`; return; }
+    if (a.env_managed) { card.querySelector(".pw-body").innerHTML = `<p class="muted">The password comes from the container's <code>UI_PASSWORD</code> variable. Change it in the Unraid template.</p>`; return; }
+    $("#pw-save").onclick = async () => {
+      const m = $("#pw-msg");
+      if ($("#pw-new").value !== $("#pw-new2").value) { m.textContent = "New passwords don't match."; return; }
+      try { await postJSON("/api/password", { current: $("#pw-cur").value, new: $("#pw-new").value });
+        m.textContent = "Password changed. Other sessions are signed out."; ["#pw-cur", "#pw-new", "#pw-new2"].forEach(s => $(s).value = ""); }
+      catch (e) { m.textContent = e.message; }
+    };
+  } catch (e) { }
+})();
 
 /* ---------- boot ---------- */
 document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });

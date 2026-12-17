@@ -33,6 +33,9 @@
   <Config Name="Pool warn %" Target="POOL_WARN_PCT" Default="80" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">80</Config>
   <Config Name="Pool critical %" Target="POOL_CRIT_PCT" Default="90" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">90</Config>
   <Config Name="HDD temp warn °C" Target="HDD_TEMP_WARN" Default="50" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">50</Config>
+  <Config Name="Dashboard password" Target="UI_PASSWORD" Default="" Mode="" Description="Optional. Blank = set the password on first visit, using the setup code printed in the container log (docker logs unraid-ops)." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Login" Target="AUTH" Default="on|off" Mode="" Description="off only if the dashboard is already behind another login (e.g. a reverse proxy with SSO)." Type="Variable" Display="advanced" Required="false" Mask="false">on</Config>
+  <Config Name="Session length (days)" Target="SESSION_DAYS" Default="30" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">30</Config>
   <Config Name="Lock settings" Target="SETTINGS_READONLY" Default="false" Mode="" Description="true = the dashboard's Settings tab and Run buttons are read-only. Leave false unless the dashboard is reachable by people who shouldn't change it." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
   <Config Name="Dashboard title" Target="UI_TITLE" Default="unraid-ops" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">unraid-ops</Config>
 </Container>

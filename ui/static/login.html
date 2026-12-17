@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unraid-ops · Sign in</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page">
+<form class="login-card" id="f" autocomplete="on">
+  <div class="brand"><img src="favicon.svg" alt=""><span>unraid-ops</span></div>
+  <h2 id="title">Sign in</h2>
+  <p id="intro" class="muted"></p>
+  <label id="code-row" hidden>Setup code
+    <input id="code" autocomplete="one-time-code" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+  </label>
+  <label>Password
+    <input id="pw" type="password" autocomplete="current-password" required>
+  </label>
+  <label id="pw2-row" hidden>Confirm password
+    <input id="pw2" type="password" autocomplete="new-password">
+  </label>
+  <button class="btn primary" id="go" type="submit">Sign in</button>
+  <p id="err" class="err"></p>
+</form>
+<script src="login.js"></script>
+</body>
+</html>

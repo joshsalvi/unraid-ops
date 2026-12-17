@@ -35,6 +35,10 @@ That adds the hourly host collector (SMART, dmesg, docker.img/flash, btrfs/zfs, 
 
 Dashboard: `http://<server>:8484`. Reports: `<reports>/latest/report.md` plus JSON per area; last 60 runs in `<reports>/history/`.
 
+## Login
+
+The dashboard asks for a password. On first visit it shows a setup page: enter the one-time code from `docker logs unraid-ops` and pick a password (10+ characters). Or set **Dashboard password** (`UI_PASSWORD`) in the template. Change it later under Settings. Sessions last 30 days (`SESSION_DAYS`); five wrong attempts lock that address out for 10 minutes. `AUTH=off` turns the login off, for when the dashboard already sits behind another login.
+
 ## Settings
 
 The dashboard's **Settings** tab sets the schedule, thresholds, SMART counter window, boot grace, container log filters, duplicate scan and history length, and has buttons to run a check now. Values save to `/state/settings.json` and override container variables; **↺ reset** returns a value to its variable or default. Set `SETTINGS_READONLY=true` to lock the tab.
