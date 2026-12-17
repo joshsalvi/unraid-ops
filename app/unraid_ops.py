@@ -49,6 +49,7 @@ DUPE_KEEP_PREFER = S["dupe_keep_prefer"]   # regex; matching path is kept
 DUPE_AGE_BASIS = E("DUPE_AGE_BASIS", "both")  # both | mtime | ctime — "both" also defers fresh copies of old files
 MOVER_DEEP = E("MOVER_DEEP", "0") == "1"        # scans array disks (spins them up)
 LOG_HOURS = S["log_hours"]
+UNASSIGNED = S["unassigned"]   # warn | info | ignore
 HISTORY_KEEP = S["history_keep"]
 SMART_COUNTER_DAYS = S["smart_counter_days"]
 BOOT_GRACE = S["boot_grace_min"] * 60
@@ -150,6 +151,34 @@ def usage(path: Path):
         return None
 
 
+# ---------------------------------------------------------------- assigned vs unassigned
+_ASSIGNED: set[str] | None = None
+
+
+def assigned_devices() -> set[str]:
+    """Kernel names (sdb, nvme0n1) of array and pool devices; anything else is unassigned."""
+    global _ASSIGNED
+    if _ASSIGNED is None:
+        _ASSIGNED = {d["device"] for d in read_ini(H / "emhttp/disks.ini").values() if d.get("device")}
+        _ASSIGNED |= {re.sub(r"n\d+$", "", x) for x in _ASSIGNED if x.startswith("nvme")}  # nvme0n1 -> nvme0
+    return _ASSIGNED
+
+
+def unassigned(dev: str) -> bool:
+    a = assigned_devices()
+    return bool(a) and dev not in a and re.sub(r"n\d+$", "", dev) not in a
+
+
+def ua_sev(dev: str, sev: str) -> str | None:
+    """Severity for a finding about `dev`, after the Unassigned devices setting. None = drop."""
+    if not unassigned(dev) or UNASSIGNED == "warn":
+        return sev
+    return None if UNASSIGNED == "ignore" else "info"
+
+
+DEV_IN_LINE = re.compile(r"\b(sd[a-z]{1,2}|nvme\d+(?:n\d+)?)(?:p?\d+)?\b")
+
+
 # ---------------------------------------------------------------- HEALTH
 def check_health():
     var = read_ini(H / "emhttp/var.ini").get("_", {})
@@ -166,10 +195,22 @@ def check_health():
     data["array_state"] = st
     if st and st != "STARTED":
         add("crit", "array", f"Array state is {st}.")
+    flagged = [(n, d.get("status", ""), d.get("id", "")) for n, d in disks.items()
+               if re.search(r"DSBL|INVALID|WRONG|MISSING|EMULATED", d.get("status", ""))]
     for k in ("mdNumDisabled", "mdNumInvalid", "mdNumMissing"):
         if to_int(var.get(k)) > 0:
-            add("crit", "array", f"{k}={var.get(k)} — a disk is disabled/invalid/missing.",
-                "Check Main tab; do not run parity-check with correct while a disk is emulated.")
+            what = {"mdNumDisabled": "disabled", "mdNumInvalid": "invalid", "mdNumMissing": "missing"}[k]
+            slots = ", ".join(f"{n} ({st}{', ' + i if i else ''})" for n, st, i in flagged) or "no slot named in disks.ini"
+            if any(st.startswith("DISK_NP") for _, st, _ in flagged):
+                fix = ("A slot with DISK_NP_DSBL has no disk but is still marked disabled: its data is being emulated "
+                       "from parity. Main shows it as 'not installed', not as a red error. If you removed that disk "
+                       "on purpose and moved its data off, Tools → New Config (keep assignments) and rebuild parity; "
+                       "otherwise reinstall the disk.")
+            else:
+                fix = ("Main tab → the named slot shows a red X / 'emulated'. Check its cabling and SMART, then rebuild "
+                       "onto it (stop array, unassign, start, stop, reassign, start). Don't run a correcting parity "
+                       "check while a disk is emulated.")
+            add("crit", "array", f"Unraid reports {var.get(k)} {what} disk(s): {slots}.", fix)
     # parity
     if to_int(var.get("mdResync")) > 0:
         pos, size = to_int(var.get("mdResyncPos")), to_int(var.get("mdResyncSize"), 1)
@@ -263,7 +304,29 @@ def smart_counter(dev, model, serial, attr, raw):
             "warns again only if it rises.", fp=f"smart-stable:{serial}:{attr}")
 
 
+def apply_unassigned_smart(start: int) -> None:
+    """Findings check_smart added (from index `start`) for unassigned drives: downgrade or drop."""
+    keep = findings[:start]
+    for f in findings[start:]:
+        dev = f["msg"].split(" ", 1)[0]
+        sev = ua_sev(dev, f["sev"]) if f["area"] == "smart" and f["sev"] != "info" else f["sev"]
+        if sev is None:
+            continue
+        if sev != f["sev"]:
+            f = {**f, "sev": sev, "msg": "(unassigned) " + f["msg"]}
+        keep.append(f)
+    findings[:] = keep
+
+
 def check_smart():
+    start = len(findings)
+    try:
+        _check_smart()
+    finally:
+        apply_unassigned_smart(start)
+
+
+def _check_smart():
     sdir = HOSTDATA / "smart"
     if not sdir.is_dir():
         add("info", "smart", "No host SMART data yet.", "Install host/unraid-ops-host.sh in User Scripts (hourly).")
@@ -276,6 +339,8 @@ def check_smart():
             continue
         dev = f.stem
         if j.get("smartctl", {}).get("exit_status", 0) & 2 and "power_mode" not in json.dumps(j):
+            continue
+        if ua_sev(dev, "warn") is None:
             continue
         model = j.get("model_name", "")
         serial = j.get("serial_number", "")
@@ -914,13 +979,31 @@ def ignored(line: str) -> bool:
 def check_logs():
     rep = {"syslog": {}, "containers": []}
     sl = H / "log/syslog"
-    lines = [l for l in (tail(sl, 200000) if sl.exists() else []) if not ignored(l)]
     now = dt.datetime.now()
+    since = now.timestamp() - LOG_HOURS * 3600
+    lines = []
+    for l in (tail(sl, 200000) if sl.exists() else []):
+        if ignored(l):
+            continue
+        ts = syslog_ts(l, now)
+        if ts is not None and ts < since:      # older than the log window: history, not a current problem
+            continue
+        lines.append(l)
+    ua_lines = Counter()                        # unassigned-device lines, by pattern
     boot = boot_time()
     grace_end = boot + BOOT_GRACE if boot else 0
     boot_skipped = Counter()
     for k, (pat, sev) in SYSLOG_PATTERNS.items():
         hits = [l for l in lines if re.search(pat, l, re.I)]
+        if hits and UNASSIGNED != "warn":
+            keep = []
+            for l in hits:
+                devs = DEV_IN_LINE.findall(l)
+                if devs and all(unassigned(d) for d in devs):
+                    ua_lines[k] += 1
+                else:
+                    keep.append(l)
+            hits = keep
         if hits and BOOT_GRACE and k not in GRACE_EXEMPT:
             keep = []
             for l in hits:
@@ -940,6 +1023,10 @@ def check_logs():
                    "fs_corrupt": "Stop array → maintenance mode → filesystem check on the named disk.",
                    "call_trace": "Read the 20 lines after the trace; usually driver/macvlan/GPU."}.get(k, "")
             add(sev, "syslog", f"{k}: {len(hits)} lines (last: {hits[-1][:120]})", fix)
+    if ua_lines and UNASSIGNED == "info":
+        add("info", "syslog", "Unassigned-device lines not counted as problems: " +
+            ", ".join(f"{k} {n}" for k, n in sorted(ua_lines.items())) + ".",
+            "Change 'Unassigned devices' in Settings to warn about them, or ignore to hide this.", fp="syslog:ua")
     if boot_skipped:
         rep["boot_skipped"] = dict(boot_skipped)
         add("info", "syslog", "Boot-time lines not counted: " +

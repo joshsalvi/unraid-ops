@@ -36,6 +36,7 @@
   <Config Name="Dashboard password" Target="UI_PASSWORD" Default="" Mode="" Description="Optional. Blank = set the password on first visit, using the setup code printed in the container log (docker logs unraid-ops)." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Login" Target="AUTH" Default="on|off" Mode="" Description="off only if the dashboard is already behind another login (e.g. a reverse proxy with SSO)." Type="Variable" Display="advanced" Required="false" Mask="false">on</Config>
   <Config Name="Session length (days)" Target="SESSION_DAYS" Default="30" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">30</Config>
+  <Config Name="Unassigned devices" Target="UNASSIGNED_DEVICES" Default="info|ignore|warn" Mode="" Description="Drives outside the array and pools (USB, Unassigned Devices). info = shown without warnings; ignore = left out; warn = treated like array disks." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
   <Config Name="Lock settings" Target="SETTINGS_READONLY" Default="false" Mode="" Description="true = the dashboard's Settings tab and Run buttons are read-only. Leave false unless the dashboard is reachable by people who shouldn't change it." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
   <Config Name="Dashboard title" Target="UI_TITLE" Default="unraid-ops" Mode="" Type="Variable" Display="advanced" Required="false" Mask="false">unraid-ops</Config>
 </Container>

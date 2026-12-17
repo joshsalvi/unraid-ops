@@ -19,7 +19,7 @@ Read-only health monitor for Unraid, with a dashboard. It checks the things that
 
 Default schedule (container cron): health hourly at :23, full daily at 06:05, duplicates + deep mover scan Sunday 03:15 at idle I/O priority. Change it in the Settings tab.
 
-CRC errors and command timeouts are lifetime counters, so they warn only when they rise (default: within 7 days); stable old counts show as info. Syslog lines and container errors from the first 10 minutes after a boot or container start aren't counted, except I/O, filesystem, OOM and thermal errors.
+CRC errors and command timeouts are lifetime counters, so they warn only when they rise (default: within 7 days); stable old counts show as info. Only the last 24 hours of syslog and container logs are checked (Settings → Log window), so problems that are already gone stop warning. Drives outside the array and pools (USB, Unassigned Devices) show as info, not warnings (Settings → Unassigned devices). Syslog lines and container errors from the first 10 minutes after a boot or container start aren't counted, except I/O, filesystem, OOM and thermal errors.
 
 ## Install
 

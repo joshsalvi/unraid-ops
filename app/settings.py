@@ -44,7 +44,12 @@ SCHEMA = [
      "CRC errors and command timeouts are lifetime counters. Warn only if they rose within this many days; "
      "older, stable counts show as info. 0 = always warn on any non-zero count.", (0, 365)),
 
-    ("log_hours", "LOG_HOURS", "int", 24, "Logs", "Log window (hours)", "", (1, 168)),
+    ("log_hours", "LOG_HOURS", "int", 24, "Logs", "Log window (hours)",
+     "Syslog and container logs are only checked this far back, so problems that are already gone stop warning.",
+     (1, 168)),
+    ("unassigned", "UNASSIGNED_DEVICES", "choice", "info", "Logs", "Unassigned devices",
+     "Drives outside the array and pools (USB, Unassigned Devices): warn = treat like array disks, "
+     "info = show without warning, ignore = leave out.", ["warn", "info", "ignore"]),
     ("boot_grace_min", "BOOT_GRACE_MIN", "int", 10, "Logs", "Boot grace (minutes)",
      "Ignore routine syslog lines (call traces, link down) and container errors this long after a boot "
      "or container start. I/O, filesystem, OOM and thermal errors are never ignored.", (0, 120)),
@@ -76,6 +81,11 @@ def _coerce(spec, v):
             raise ValueError(f"{label}: must be {rng[0]}–{rng[1]}")
         return v
     v = str(v)
+    if typ == "choice":
+        v = v.strip().lower()
+        if v not in rng:
+            raise ValueError(f"{label}: one of {', '.join(rng)}")
+        return v
     if typ == "cron":
         v = " ".join(v.split())
         if v and not (CRON_RE.match(v) and all(CRON_FIELD.match(f) for f in v.split())):
@@ -130,7 +140,8 @@ def describe() -> list[dict]:
     for key, env, typ, default, group, label, hlp, rng in SCHEMA:
         src = "saved" if key in sv else "env" if os.environ.get(env) is not None else "default"
         rows.append({"key": key, "env": env, "type": typ, "default": default, "group": group, "label": label,
-                     "help": hlp, "min": rng[0] if rng else None, "max": rng[1] if rng else None,
+                     "help": hlp, "min": rng[0] if rng and typ == "int" else None,
+                     "max": rng[1] if rng and typ == "int" else None, "choices": rng if typ == "choice" else None,
                      "value": eff[key], "source": src})
     return rows
 

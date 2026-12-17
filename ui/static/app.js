@@ -361,6 +361,8 @@ function settings() {
       const opts = PRESETS[r.key] || [], hit = opts.some(o => o[0] === val);
       ctl = `<div class="row2"><select data-preset="${r.key}" ${ro ? "disabled" : ""}>${opts.map(o => `<option value="${esc(o[0])}" ${o[0] === val ? "selected" : ""}>${esc(o[1])}</option>`).join("")}<option value="__c" ${hit ? "" : "selected"}>Custom…</option></select>
         <input id="${id}" data-key="${r.key}" value="${esc(val)}" placeholder="off" ${ro ? "disabled" : ""}></div><div class="h cronh" id="${id}-h">${esc(cronHuman(val))}</div>`;
+    } else if (r.type === "choice") {
+      ctl = `<select id="${id}" data-key="${r.key}" ${ro ? "disabled" : ""}>${(r.choices || []).map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
     } else if (r.type === "lines") {
       ctl = `<textarea id="${id}" data-key="${r.key}" spellcheck="false" ${ro ? "disabled" : ""}>${esc(val)}</textarea>`;
     } else {
